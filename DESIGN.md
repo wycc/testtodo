@@ -101,19 +101,20 @@ Backend entrypoint is [`app.py`](app.py).
 
 #### `POST /api/todos`
 - Auth required
-- Request: `{ "title": string }`
-- Success `201`: `{ "id": number, "title": string, "done": false }`
+- Request: `{ "title": string, "description"?: string }`
+- Success `201`: `{ "id": number, "title": string, "description": string, "done": false }`
 - Error `400` if title empty
 
 #### `PATCH /api/todos/:id`
 - Auth required
 - Request supports partial update:
   - `{ "title": string }`
+  - `{ "description": string | null }`
   - `{ "done": boolean }`
-  - or both
+  - or any combination of above
 - Success `200`: updated todo object
 - Error:
-  - `400` invalid/empty title
+  - `400` invalid/empty title or invalid description type
   - `404` todo not found for current user
 
 #### `DELETE /api/todos/:id`
@@ -141,6 +142,7 @@ Database file: `todo.db`
 | id | INTEGER | PRIMARY KEY AUTOINCREMENT | TODO identifier |
 | user_id | INTEGER | NOT NULL, FK -> users(id) ON DELETE CASCADE | Owner user |
 | title | TEXT | NOT NULL | TODO content |
+| description | TEXT | NOT NULL DEFAULT '' | Multi-line details for the TODO item |
 | done | INTEGER | NOT NULL DEFAULT 0 | Completion flag (0/1) |
 
 ### 4.3 Relationship

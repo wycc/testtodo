@@ -26,6 +26,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [todos, setTodos] = useState([]);
   const [newTodo, setNewTodo] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -141,7 +142,7 @@ function App() {
       const res = await fetch("/api/todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title }),
+        body: JSON.stringify({ title, description: newDescription }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -150,6 +151,7 @@ function App() {
       }
       setTodos((prev) => [...prev, data]);
       setNewTodo("");
+      setNewDescription("");
     } catch (e) {
       setError("Network error while adding TODO.");
     }
@@ -261,16 +263,27 @@ function App() {
                   Add TODO
                 </Typography>
                 <Box component="form" onSubmit={handleCreateTodo}>
-                  <Stack direction="row" spacing={1}>
+                  <Stack spacing={1}>
                     <TextField
                       value={newTodo}
                       onChange={(e) => setNewTodo(e.target.value)}
                       placeholder="Enter a task"
                       fullWidth
                     />
-                    <Button type="submit" variant="contained">
-                      Add
-                    </Button>
+                    <TextField
+                      value={newDescription}
+                      onChange={(e) => setNewDescription(e.target.value)}
+                      label="Description"
+                      placeholder="Add details..."
+                      multiline
+                      minRows={3}
+                      fullWidth
+                    />
+                    <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+                      <Button type="submit" variant="contained">
+                        Add
+                      </Button>
+                    </Box>
                   </Stack>
                 </Box>
               </CardContent>
@@ -293,6 +306,12 @@ function App() {
                         />
                         <ListItemText
                           primary={todo.title}
+                          secondary={todo.description || null}
+                          secondaryTypographyProps={{
+                            sx: {
+                              whiteSpace: "pre-wrap",
+                            },
+                          }}
                           sx={{
                             textDecoration: todo.done ? "line-through" : "none",
                             color: todo.done ? "text.secondary" : "text.primary",
