@@ -32,11 +32,21 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
                 done INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
             """
         )
+
+        todo_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(todos)").fetchall()
+        }
+        if "description" not in todo_columns:
+            conn.execute(
+                "ALTER TABLE todos ADD COLUMN description TEXT NOT NULL DEFAULT ''"
+            )
 
         user_count = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if user_count == 0:
@@ -48,7 +58,12 @@ def init_db() -> None:
 
 
 def _todo_from_row(row: sqlite3.Row) -> dict:
-    return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "description": row["description"],
+        "done": bool(row["done"]),
+    }
 
 
 def _is_logged_in() -> bool:
@@ -140,7 +155,7 @@ def list_todos():
     user_id = _current_user_id()
     with _get_db_connection() as conn:
         rows = conn.execute(
-            "SELECT id, title, done FROM todos WHERE user_id = ? ORDER BY id",
+            "SELECT id, title, description, done FROM todos WHERE user_id = ? ORDER BY id",
             (user_id,),
         ).fetchall()
 
@@ -154,19 +169,34 @@ def create_todo():
 
     payload = request.get_json(silent=True) or {}
     title = (payload.get("title") or "").strip()
+    description = payload.get("description")
+    if description is None:
+        description = ""
+    elif not isinstance(description, str):
+        return jsonify({"message": "Description must be a string."}), 400
     if not title:
         return jsonify({"message": "Title is required."}), 400
 
     user_id = _current_user_id()
     with _get_db_connection() as conn:
         cursor = conn.execute(
-            "INSERT INTO todos (user_id, title, done) VALUES (?, ?, 0)",
-            (user_id, title),
+            "INSERT INTO todos (user_id, title, description, done) VALUES (?, ?, ?, 0)",
+            (user_id, title, description),
         )
         conn.commit()
         todo_id = cursor.lastrowid
 
-    return jsonify({"id": todo_id, "title": title, "done": False}), 201
+    return (
+        jsonify(
+            {
+                "id": todo_id,
+                "title": title,
+                "description": description,
+                "done": False,
+            }
+        ),
+        201,
+    )
 
 
 @app.patch("/api/todos/<int:todo_id>")
@@ -179,13 +209,14 @@ def update_todo(todo_id: int):
 
     with _get_db_connection() as conn:
         row = conn.execute(
-            "SELECT id, title, done FROM todos WHERE id = ? AND user_id = ?",
+            "SELECT id, title, description, done FROM todos WHERE id = ? AND user_id = ?",
             (todo_id, user_id),
         ).fetchone()
         if row is None:
             return jsonify({"message": "Todo not found."}), 404
 
         next_title = row["title"]
+        next_description = row["description"]
         next_done = bool(row["done"])
 
         if "title" in payload:
@@ -197,13 +228,29 @@ def update_todo(todo_id: int):
         if "done" in payload:
             next_done = bool(payload.get("done"))
 
+        if "description" in payload:
+            description = payload.get("description")
+            if description is None:
+                next_description = ""
+            elif not isinstance(description, str):
+                return jsonify({"message": "Description must be a string."}), 400
+            else:
+                next_description = description
+
         conn.execute(
-            "UPDATE todos SET title = ?, done = ? WHERE id = ? AND user_id = ?",
-            (next_title, int(next_done), todo_id, user_id),
+            "UPDATE todos SET title = ?, description = ?, done = ? WHERE id = ? AND user_id = ?",
+            (next_title, next_description, int(next_done), todo_id, user_id),
         )
         conn.commit()
 
-    return jsonify({"id": todo_id, "title": next_title, "done": next_done})
+    return jsonify(
+        {
+            "id": todo_id,
+            "title": next_title,
+            "description": next_description,
+            "done": next_done,
+        }
+    )
 
 
 @app.delete("/api/todos/<int:todo_id>")
